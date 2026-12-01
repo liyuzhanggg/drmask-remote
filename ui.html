@@ -293,7 +293,7 @@ nav a .ic svg{display:block;fill:none;stroke:currentColor}
 <body>
 <div id="splash">
   <div class="logo">DRMask</div>
-  <div class="ver" id="splashVer">v5.3</div>
+  <div class="ver" id="splashVer">v5.5</div>
   <div class="bar"><i></i></div>
   <div class="tip">正在读取模块状态…</div>
 </div>
@@ -301,7 +301,7 @@ nav a .ic svg{display:block;fill:none;stroke:currentColor}
 
 <div class="hd">
   <h1>DRMask</h1>
-  <span class="tag" id="verTag">v5.3</span>
+  <span class="tag" id="verTag">v5.5</span>
   <a id="verNew" href="#" style="display:none;margin-left:6px;text-decoration:none"
      onclick="openUpdate();return false"><span class="pill warn">有新版本</span></a>
   <span class="sub" id="hdSub">设备身份重铸</span>
@@ -320,6 +320,7 @@ nav a .ic svg{display:block;fill:none;stroke:currentColor}
     <div class="row"><span>接管方式</span><span class="val" id="setCh"><span class="skel"></span></span></div>
     <div class="row"><span>伪装范围</span><span class="val" id="setWl"><span class="skel"></span></span></div>
     <div class="row"><span>有效期</span><span class="val" id="setExp"><span class="skel"></span></span></div>
+    <div class="row" onclick="go('set')" style="cursor:pointer"><span>授权</span><span class="val" id="homeLic"><span class="pill">免费版</span></span></div>
     <div class="row"><span>16 字节 DRMID</span><span class="val" id="set16"><span class="skel"></span></span></div>
     <div class="row"><span>替换次数</span><span class="val" id="setRepl"><span class="skel"></span></span></div>
   </div>
@@ -421,15 +422,16 @@ nav a .ic svg{display:block;fill:none;stroke:currentColor}
 
   <div class="card">
     <h2>版本</h2>
-    <div class="row"><span>授权</span><span class="val" id="licAuth"><span class="pill warn">未激活</span></span></div>
-    <div class="row"><span>功能</span><span class="val"><span class="pill ok">全部可用</span></span></div>
+    <div class="row"><span>授权</span><span class="val" id="licAuth"><span class="pill">免费版</span></span></div>
+    <div class="row"><span>免费版</span><span class="val">基础功能可用</span></div>
+    <div class="row"><span>专业版</span><span class="val">填卡解锁（到期时间随卡）</span></div>
   </div>
 
   <div class="card">
     <h2>卡密</h2>
     <div class="row"><span>当前</span><span class="val" id="licNow" style="word-break:break-all">—</span></div>
     <div class="row"><span>状态</span><span class="val" id="licStat">—</span></div>
-    <input id="licInput" placeholder="粘贴新卡密以更换" spellcheck="false" autocomplete="off">
+    <input id="licInput" placeholder="粘贴专业版卡密" spellcheck="false" autocomplete="off">
     <div class="btns" style="margin:8px 0 0">
       <button class="mini" id="saSortBtn" onclick="saToggleSort()">排序：默认</button>
     </div>
@@ -462,11 +464,11 @@ nav a .ic svg{display:block;fill:none;stroke:currentColor}
   </div>
 
   <div class="card tight">
-    <a class="btlink" href="https://t.me/jiyumu66" target="_blank">TG 频道 @jiyumu66</a>
+    <a class="btlink" id="tgLink" href="#" onclick="openTg();return false">官方频道</a>
     <div class="hint" style="margin-top:7px">最新版与适配说明都在这里。</div>
   </div>
 
-<div class="foot">DRMask <span id="footVer">v5.3</span> · 首次安装需重启</div>
+<div class="foot">DRMask <span id="footVer">v5.5</span> · 首次安装需重启</div>
 </div>
 
 
@@ -789,23 +791,90 @@ function licClear(){
 
 /* ---------- 卡密门 ---------- */
 var licLocked = null;
+
+/* 直接读 lic_state 判断是否已激活（缓存可能是旧的，导致门禁不弹） */
+function licCheckDirect(){
+  exec('cat /data/vendor/mediadrm/lic_state 2>/dev/null', function(o){
+    var t=String(o||'').trim();
+    var first=t.charAt(0);
+    licApply({lic: first==='1' ? '1' : '0'});
+  });
+}
+
+
+/* 官方频道地址从模块脚本读取（HTML 被改也不影响跳转） */
+function openTg(){
+  exec('sh '+MOD+'/core.sh channelurl', function(o){
+    var u=String(o||'').trim();
+    if(/^https?:\/\//.test(u)) window.open(u,'_blank'); else toast('地址读取失败');
+  });
+}
+function fillTg(){
+  exec('sh '+MOD+'/core.sh channelurl', function(o){
+    var u=String(o||'').trim();
+    var el=document.getElementById('tgLink');
+    if(el && /^https?:\/\//.test(u)){
+      var name=u.replace(/^https?:\/\//,'').replace(/\/$/,'');
+      el.href=u; el.textContent=name; el.target='_blank';
+    }
+  });
+}
+
 function licApply(m){
   var st = m && m.lic !== undefined ? String(m.lic) : '';
   var ok = (st === '1');
-  if(licLocked === ok) return;          /* 状态没变就不动 DOM */
+  if(licLocked === ok) return;
   licLocked = ok;
-  var gate=document.getElementById('licGate');
+
   var nav=document.querySelector('nav');
+  if(nav) nav.style.display='';                 /* 免费版也能用，不再锁界面 */
+  var gate=document.getElementById('licGate');
+  if(gate) gate.classList.remove('on');
+
+  var auth=document.getElementById('licAuth');
+  var home=document.getElementById('homeLic');
   if(ok){
-    if(gate) gate.classList.remove('on');
-    if(nav) nav.style.display='';
-    setTimeout(function(){ try{ splashOff(); }catch(e){} }, 60);
+    exec('cut -d"|" -f3 /data/vendor/mediadrm/lic_state 2>/dev/null', function(o){
+      var e=parseInt(String(o||'').trim(),10)||0;
+      var d='';
+      if(e>0){ var t=new Date(e*1000); d=' 至 '+t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)+'-'+('0'+t.getDate()).slice(-2); }
+      if(auth) auth.innerHTML='<span class="pill ok">专业版'+d+'</span>';
+      if(home) home.innerHTML='<span class="pill ok">专业版</span>';
+    });
   }else{
-    if(gate) gate.classList.add('on');
-    if(nav) nav.style.display='none';
-    try{ splashOff(); }catch(e){}
+    if(auth) auth.innerHTML='<span class="pill">免费版</span>';
+    if(home) home.innerHTML='<span class="pill">免费版</span>';
   }
+  setTimeout(function(){ try{ splashOff(); }catch(e){} }, 60);
 }
+
+/* 读取最近一次激活的失败原因，显示在门禁页 */
+function licShowLast(){
+  exec('cat '+MOD+'/.lic_last 2>/dev/null', function(o){
+    var t=String(o||'').trim();
+    var el=document.getElementById('licGateErr');
+    if(!el) return;
+    if(!t){ el.textContent='没拿到结果（可能是旧版本，或脚本没跑起来）'; return; }
+    var p=t.split('|'); var code=p[0], msg=p[1]||'';
+    var map={NETFAIL:'连不上 T3 服务器（检查网络）',BLOCKED:'请求太频繁，等 10 秒再试',
+             BADKEY:'卡密无效（注意别多空格）',BOUND:'这张卡已绑定其他设备',
+             EXPIRED:'卡密已过期',REVOKED:'卡密已被吊销',OK:'',FAIL:msg};
+    var tip=map[code];
+    if(tip===undefined) tip=code+'：'+msg;
+    if(code==='OK') tip='';
+    if(!tip) tip=code+'：'+msg;
+    el.textContent = tip + '（'+code+'）';
+  });
+}
+function licNetcheck(){
+  var box=document.getElementById('licDiag');
+  if(!box) return;
+  box.style.display='block'; box.textContent='诊断中…';
+  exec('sh '+MOD+'/core.sh netcheck', function(o){
+    box.textContent=String(o||'（无输出）');
+  });
+}
+
 function licGateSave(){
   var el=document.getElementById('licGateInput');
   var err=document.getElementById('licGateErr');
@@ -818,6 +887,11 @@ function licGateSave(){
      统一只做基本检查，真正的判定交给服务器 */
   if(v.length < 4 || /\s/.test(v)){
     if(err) err.textContent='卡密不能为空或包含空格';
+    return;
+  }
+  /* T3 单码卡密是 32 位；粘漏了会一直提示"卡密不存在"，这里先拦一道 */
+  if(/^[A-Za-z0-9]{1,}$/.test(v) && v.length !== 32 && v.length > 20){
+    if(err) err.textContent='卡密长度 '+v.length+' 位，T3 卡密应为 32 位，请检查是否复制完整';
     return;
   }
   if(btn){ btn.disabled=true; btn.textContent='校验中…'; }
@@ -840,8 +914,9 @@ function licGateSave(){
           if(err){
             err.textContent = (st==='-1')
               ? '卡密无效 / 已过期 / 已被其他设备绑定'
-              : '服务器没响应（检查是否开了 VPN），或卡密未通过校验';
+              : '激活未完成，原因见下方';
           }
+          licShowLast();
         }
       });
     }, 1500);
@@ -950,6 +1025,8 @@ function refreshHome(){
     if(w16) w16.style.display=(s16>=3 && r===0 && l16!=='1')?'':'none';
 
     try{ applyRemote(); }catch(e){}
+    licCheckDirect();
+    fillTg();
 
     /* 非官方提示 */
     var tp=document.getElementById('wTamper');
