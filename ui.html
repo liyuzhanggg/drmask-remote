@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta http-equiv="Cache-Control" content="no-store,no-cache,must-revalidate">
+<title>DRMask</title>
+<style>
+:root{
+  --bg:#f2f2f7; --card:#ffffff; --text:#111318; --sub:#8a8f98; --line:#ececf1;
+  --accent:#0a84ff; --accent-weak:rgba(10,132,255,.11);
+  --r-card:20px; --r-ctl:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:-apple-system,"SF Pro SC","MiSans","PingFang SC",system-ui,sans-serif;
+  font-size:15px;line-height:1.5;padding-bottom:76px;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* 大标题 */
+.hd{padding:18px 20px 10px;display:flex;align-items:center;gap:8px}
+.hd h1{font-size:23px;font-weight:700;letter-spacing:-.02em;margin:0}
+.tag{background:var(--accent-weak);color:var(--accent);font-size:10.5px;font-weight:700;
+     padding:2px 9px;border-radius:999px;letter-spacing:.02em}
+.hd .sub{color:var(--sub);font-size:12px;margin-left:auto}
+
+.page{display:none;padding:0 16px 92px}
+.page.on{display:block;animation:pageIn .18s ease-out both}
+@keyframes slideL{from{opacity:.5;transform:translateX(18px)}to{opacity:1;transform:none}}
+@keyframes slideR{from{opacity:.5;transform:translateX(-18px)}to{opacity:1;transform:none}}
+.page.on.slide-l{animation:slideL .22s ease-out both}
+.page.on.slide-r{animation:slideR .22s ease-out both}
+@keyframes pageIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* 卡片入场：轻微上浮 + 淡入，按顺序错开 */
+.card{animation:cardIn .2s ease-out both;contain:layout style}
+.card:nth-child(2){animation-delay:.02s}
+.card:nth-child(3){animation-delay:.04s}
+.card:nth-child(4){animation-delay:.06s}
+.card:nth-child(5){animation-delay:.08s}
+.card:nth-child(6){animation-delay:.1s}
+@keyframes cardIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* 药丸：换值时轻微闪一下，避免整块重绘的突兀感 */
+.pill{transition:background-color .2s ease,color .2s ease,transform .2s ease}
+.pill.flash{animation:pillFlash .5s ease-out}
+@keyframes pillFlash{0%{transform:scale(.94)}60%{transform:scale(1.03)}100%{transform:scale(1)}}
+
+/* 按钮按下反馈 */
+button{transition:transform .12s ease,opacity .12s ease}
+button:active{transform:scale(.97);opacity:.9}
+
+/* 尊重系统"减少动态效果" */
+@media (prefers-reduced-motion:reduce){
+  .page.on,.card,.pill.flash{animation:none}
+  button{transition:none}
+}
+
+/* 滚动更顺 */
+html{-webkit-text-size-adjust:100%}
+body{overscroll-behavior-y:contain}
+
+/* 卡片 */
+.card{background:var(--card);border-radius:var(--r-card);padding:16px;margin-bottom:14px}
+.card.tight{padding:14px 16px}
+.cardhead{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}
+.cardhead h2{margin:0}
+button.mini.danger{padding:5px 12px;font-size:12px;border-radius:999px;background:rgba(255,59,48,.1);color:#c9302c;border:none}
+.card h2{font-size:12.5px;color:var(--sub);font-weight:600;letter-spacing:.02em;margin:0 0 10px}
+
+/* 列表行 */
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;
+     align-items:center;padding:7px 0;font-size:14px}
+.row span:first-child{color:#6f7480;white-space:nowrap}
+.row span:last-child{font-weight:600;font-variant-numeric:tabular-nums;
+                     text-align:right;word-break:break-all;min-width:0;
+                     display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+/* 一行里放多个药丸时用这个容器：不换行挤压、靠右、留间距 */
+.row .val{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;
+          justify-content:flex-end;min-width:0}
+.row .val .pill{flex:0 0 auto}
+/* 药丸里的次要信息（日期等）用浅色小字 */
+.pill .sub{font-weight:500;color:#8b9098;margin-left:5px}
+.row span:last-child:empty::before{content:"—";color:#c7cad1;font-weight:400}
+
+/* 药丸徽章 */
+.pill{display:inline-block;padding:4px 11px;border-radius:999px;font-size:11.5px;font-weight:700;
+      white-space:nowrap;background:#eef0f4;color:#6f7480}
+.pill.ok{background:rgba(52,199,89,.15);color:#1a8f3c}
+.pill.no{background:rgba(255,59,48,.13);color:#c9302c}
+.pill.warn{background:rgba(255,149,0,.15);color:#a86400}
+
+/* 选项胶囊（未选灰、选中蓝） */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips>span{display:inline-flex}
+.mini{flex:0 0 auto;border:0;border-radius:999px;padding:9px 15px;font-family:inherit;
+      font-size:13.5px;font-weight:600;background:var(--accent-weak);color:var(--accent);
+      transition:background .12s,color .12s}
+.mini.gray{background:#f2f2f7;color:#4a4f57}
+.mini:active{opacity:.75;transform:none}
+
+/* 应用列表：一行一个，名称在上、包名在下 */
+.appList{max-height:320px;overflow:auto;margin-top:9px}
+.appRow{display:flex;align-items:center;width:100%;gap:10px;padding:9px 8px;
+        border-radius:12px;text-align:left;background:none;font-weight:400}
+.appRow+.appRow{border-top:1px solid var(--line)}
+.appRow:not(.gray){background:var(--accent-weak)}
+.appRow.gray .nm{color:var(--text)}
+.appRow img.ic,.appRow .dot{width:26px;height:26px;border-radius:8px;margin:0;flex:0 0 auto}
+.appRow .dot{display:inline-flex;align-items:center;justify-content:center;
+             color:#fff;font-size:12px;font-weight:700;font-style:normal}
+.appRow .meta{display:flex;flex-direction:column;min-width:0;flex:1}
+.appRow .nm{font-size:14.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.appRow .pk{font-size:11px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.appRow .ck{flex:0 0 auto;color:var(--accent);font-weight:700;font-size:13px;opacity:0}
+.appRow:not(.gray) .ck{opacity:1}
+.appRow:active{background:var(--accent-weak);transform:scale(.995)}
+.appRow{transition:background .12s ease, transform .09s ease;-webkit-tap-highlight-color:transparent}
+
+/* 胶囊内的应用头像 */
+.mini img.ic{width:20px;height:20px;border-radius:6px;margin-right:7px;object-fit:cover;flex:0 0 auto}
+.mini .dot{display:inline-flex;align-items:center;justify-content:center;
+           width:18px;height:18px;border-radius:50%;color:#fff;font-size:10px;
+           font-weight:700;font-style:normal;margin-right:6px;vertical-align:-4px}
+
+/* 分段控件与底部导航的按压反馈 */
+.seg button:active,.nav a:active,.nav .item:active{transform:scale(.95)}
+.seg button,.nav a,.nav .item{transition:transform .09s ease, background .12s ease;
+                              -webkit-tap-highlight-color:transparent}
+
+/* 纯文字按钮 */
+button{background:#eef0f3;border:0;padding:12px 10px;border-radius:12px;
+       font-family:inherit;font-size:15px;font-weight:600;color:#1c1c1e;
+       cursor:pointer;transition:filter .12s ease, transform .09s ease;
+       -webkit-tap-highlight-color:transparent}
+button:active{filter:brightness(.93);transform:scale(.97);opacity:1}
+/* 主操作：蓝底白字 */
+button.pri{background:#3b7cf6;color:#fff;font-weight:700}
+/* 危险操作：红底白字 */
+button.danger{background:#f2565c;color:#fff;font-weight:700}
+/* 大按钮（两列并排的主操作） */
+.btns.big button{padding:15px 10px;font-size:16px}
+button:disabled{opacity:.38}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:6px}
+.btns.three{grid-template-columns:1fr 1fr 1fr}
+.btns.one{grid-template-columns:1fr}
+.btns.four{grid-template-columns:1.3fr 1fr 1fr 1fr}
+.btns .row{padding:0;justify-content:flex-end;gap:6px;font-size:13px}
+
+/* 次要文字按钮 */
+.offbtn{background:none;border:0;margin-left:auto;padding:3px 2px;font-size:12px;font-weight:600;color:#b0b4bb}
+.offbtn:active{color:#c9302c;opacity:1}
+.ghost{background:none;border:0;margin-left:auto;padding:3px 2px;font-size:12.5px;font-weight:600;color:#9aa0a8}
+.ghost:active{color:var(--accent);opacity:1}
+
+/* 输入框 */
+input{width:100%;padding:12px 14px;border:0;border-radius:var(--r-ctl);
+      font-size:13px;font-family:ui-monospace,Menlo,monospace;
+      background:#f2f2f7;color:var(--text)}
+input:focus{outline:none;background:#fff;box-shadow:0 0 0 3px rgba(10,132,255,.16)}
+input::placeholder{font-family:-apple-system,"SF Pro SC","MiSans","PingFang SC",system-ui,sans-serif;
+                   font-size:13.5px;letter-spacing:0;color:#b0b4bb}
+
+/* 说明文字 */
+.hint{font-size:12.5px;color:var(--sub);margin-top:8px;line-height:1.6}
+.hint b{color:#4a4f57;font-weight:600}
+
+/* 输出区 */
+pre{display:none;background:#f7f7fa;border-radius:var(--r-ctl);padding:12px;
+    font-size:11.5px;line-height:1.65;overflow:auto;margin:10px 0 0;
+    font-family:ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all;
+    max-height:220px;color:#3c4043}
+pre:not(:empty){display:block}
+
+/* 底部标签栏 */
+/* 悬浮胶囊导航（更圆润：厚胶囊 + 圆润选中块 + 大图标） */
+/* 底部导航（原始样式：通栏 60px + 毛玻璃 + 顶部细线） */
+nav{position:fixed;left:0;right:0;bottom:0;height:60px;
+    background:rgba(255,255,255,.94);
+    -webkit-backdrop-filter:saturate(180%) blur(18px);
+    backdrop-filter:saturate(180%) blur(18px);
+    border-top:1px solid var(--line);
+    display:grid;grid-template-columns:1fr 1fr 1fr;z-index:50}
+nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+      text-decoration:none;color:#a9adb5;font-size:10.5px;font-weight:600}
+nav a .ic{line-height:0}
+nav a .ic svg{width:22px;height:22px;stroke-width:1.9;fill:none;stroke:currentColor;
+              stroke-linecap:round;stroke-linejoin:round}
+nav a.on{color:var(--accent)}
+
+/* 没有毛玻璃能力时，用稍实的白底兜底 */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  nav{background:rgba(255,255,255,.98)}
+}
+@supports (padding-bottom: env(safe-area-inset-bottom)){
+  nav{bottom:calc(12px + env(safe-area-inset-bottom))}
+}
+.page > .card:last-child{margin-bottom:6px}
+nav a .ic svg{display:block;fill:none;stroke:currentColor}
+
+
+/* ---------- 公告弹窗 ---------- */
+#noticeMask{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9998;
+  background:rgba(18,22,30,.42);display:none;align-items:center;justify-content:center;
+  padding:24px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#noticeMask.on{display:flex;animation:nFade .2s ease both}
+@keyframes nFade{from{opacity:0}to{opacity:1}}
+#noticeBox{width:100%;max-width:330px;background:#fff;border-radius:20px;padding:20px 18px 14px;
+  box-shadow:0 24px 60px rgba(10,16,26,.28);animation:nPop .24s cubic-bezier(.2,1.1,.4,1) both}
+@keyframes nPop{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+#noticeBox .nTitle{font-size:16px;font-weight:800;color:#1b2230;margin-bottom:10px;
+  display:flex;align-items:center;gap:7px}
+#noticeBox .nTitle::before{content:"";width:5px;height:16px;border-radius:3px;background:#0a84ff}
+#noticeBox .nBody{font-size:13.5px;line-height:1.65;color:#4a5262;white-space:pre-wrap;
+  max-height:44vh;overflow:auto;margin-bottom:16px}
+#noticeBox .nBtns{display:flex;gap:9px}
+#noticeBox button{flex:1;border:0;border-radius:12px;padding:11px 8px;font-size:13.5px;font-weight:700}
+#noticeBox .nGhost{background:#eff2f7;color:#5a6474}
+#noticeBox .nPri{background:#0a84ff;color:#fff}
+
+
+/* ---------- 卡密门 ---------- */
+#licGate{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9997;display:none;
+  align-items:center;justify-content:center;padding:24px;
+  background:linear-gradient(160deg,#f8fafd 0%,#eef3fa 55%,#e7eefa 100%)}
+#licGate.on{display:flex}
+#licGate .lgBox{width:100%;max-width:340px;background:#fff;border-radius:20px;padding:22px 18px;
+  box-shadow:0 20px 50px rgba(16,24,40,.16)}
+#licGate .lgTitle{font-size:19px;font-weight:800;color:#1b2230;margin-bottom:8px}
+#licGate .lgTip{font-size:12.5px;color:#6f7480;line-height:1.6;margin-bottom:14px}
+#licGate input{width:100%;padding:12px;border:1px solid #e2e8f0;border-radius:12px;
+  font-size:14px;box-sizing:border-box;margin-bottom:10px}
+#licGate .lgBtn{width:100%;padding:12px;border:0;border-radius:12px;background:#0a84ff;color:#fff;
+  font-size:14.5px;font-weight:700}
+#licGate .lgBtn:active{transform:scale(.98)}
+#licGate .lgErr{font-size:12px;color:#c9302c;margin-top:10px;min-height:16px;text-align:center}
+
+
+/* 小开关 */
+.sw{display:inline-flex;align-items:center;width:46px;height:26px;border-radius:13px;
+    background:#e2e8f0;position:relative;transition:background .18s ease;vertical-align:middle;
+    cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.25);transition:transform .18s ease}
+.sw.on{background:#34c759}
+.sw.on::after{transform:translateX(20px)}
+
+/* 轻提示 */
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(14px);
+       background:rgba(28,30,34,.92);color:#fff;padding:11px 20px;border-radius:999px;
+       font-size:13px;opacity:0;pointer-events:none;transition:.24s;max-width:86%;
+       text-align:center;z-index:99;backdrop-filter:blur(10px)}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* 链接（药丸蓝底按钮） */
+.btlink{display:block;text-align:center;padding:13px;background:var(--accent-weak);
+        color:var(--accent);border-radius:var(--r-ctl);text-decoration:none;
+        font-size:14.5px;font-weight:700}
+.btlink:active{opacity:.75}
+
+.foot{text-align:center;color:#b0b4bb;font-size:11.5px;margin:18px 0 0;line-height:1.7}
+
+/* ---------- 开屏 ---------- */
+#splash{position:fixed;top:0;left:0;width:100%;height:100%;z-index:9999;
+        display:flex;flex-direction:column;align-items:center;justify-content:center;
+        background:linear-gradient(160deg,#f8fafd 0%,#eef3fa 55%,#e7eefa 100%);
+        transition:opacity .32s ease,visibility .32s ease}
+#splash.out{opacity:0;visibility:hidden}
+#splash .logo{font-size:31px;font-weight:800;letter-spacing:-.02em;color:#1b2230;
+              margin-bottom:10px;animation:logoIn .45s cubic-bezier(.22,1.2,.36,1) both}
+#splash .ver{font-size:12.5px;font-weight:700;color:#0a84ff;background:rgba(10,132,255,.1);
+             padding:3px 11px;border-radius:999px;margin-bottom:20px;
+             animation:logoIn .45s .05s both}
+#splash .bar{width:140px;height:3px;border-radius:3px;background:rgba(10,132,255,.14);
+             overflow:hidden;margin-bottom:14px;animation:logoIn .45s .1s both}
+#splash .bar i{display:block;width:38%;height:100%;border-radius:3px;background:#0a84ff;
+               animation:barRun 1.1s ease-in-out infinite}
+#splash .tip{font-size:11.5px;color:#93a0b4;letter-spacing:.02em;animation:logoIn .45s .15s both}
+@keyframes logoIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes barRun{0%{transform:translateX(-100%)}100%{transform:translateX(330%)}}
+
+/* 加载中的骨架，避免突然从 — 变成药丸造成跳动 */
+.skel{display:inline-block;width:56px;height:16px;border-radius:999px;
+      background:linear-gradient(90deg,#eef0f4 25%,#e3e7ee 37%,#eef0f4 63%);
+      background-size:400% 100%;animation:skel 1.1s ease-in-out infinite}
+@keyframes skel{0%{background-position:100% 0}100%{background-position:0 0}}
+
+</style>
+</head>
+<body>
+<div id="splash">
+  <div class="logo">DRMask</div>
+  <div class="ver" id="splashVer">v5.2</div>
+  <div class="bar"><i></i></div>
+  <div class="tip">正在读取模块状态…</div>
+</div>
+
+
+<div class="hd">
+  <h1>DRMask</h1>
+  <span class="tag" id="verTag">v5.2</span>
+  <a id="verNew" href="#" style="display:none;margin-left:6px;text-decoration:none"
+     onclick="openUpdate();return false"><span class="pill warn">有新版本</span></a>
+  <span class="sub" id="hdSub">设备身份重铸</span>
+</div>
+
+<!-- ========== 首页 ========== -->
+<div class="page on" id="p-home">
+
+  <div class="card">
+    <div class="cardhead">
+      <h2>状态</h2>
+      <button class="mini danger" id="btnOffSpoof" onclick="act('off','关闭伪装？')">关闭伪装</button>
+    </div>
+    <div class="row"><span>当前</span><span class="val" id="setState"><span class="skel"></span></span></div>
+    <div class="row"><span>注入</span><span class="val" id="setInj"><span class="skel"></span></span></div>
+    <div class="row"><span>接管方式</span><span class="val" id="setCh"><span class="skel"></span></span></div>
+    <div class="row"><span>伪装范围</span><span class="val" id="setWl"><span class="skel"></span></span></div>
+    <div class="row"><span>有效期</span><span class="val" id="setExp"><span class="skel"></span></span></div>
+    <div class="row"><span>16 字节 DRMID</span><span class="val" id="set16"><span class="skel"></span></span></div>
+    <div class="row"><span>替换次数</span><span class="val" id="setRepl"><span class="skel"></span></span></div>
+  </div>
+
+
+  <div class="card" id="wTamper" style="display:none">
+    <h2>这不是官方发布</h2>
+    <div class="hint" style="margin:0">模块信息被改过（作者/频道与内置标记不符）。<br>
+      官方版本只有 <b>t.me/jiyumu66</b> 一处发布，其他来源请谨慎。</div>
+  </div>
+
+  <div class="card" id="w16" style="display:none">
+    <h2>检测到 16 字节机型</h2>
+    <div class="hint" style="margin:0 0 9px">这台设备的 DRMID 是 16 字节（常见于 Android 14+ 新机型）。
+      默认只处理 32 字节（16 字节里混着密钥/IV，自动替换有误伤风险）。
+      如果确认这台是 16 字节机型，点下面开启。</div>
+    <div class="btns one"><button class="pri" onclick="enable16()">开启 16 字节替换</button></div>
+  </div>
+
+  <div class="card">
+    <h2>伪装范围</h2>
+    <div class="chips" id="scopePills">
+      <span><button class="mini gray" id="scAll" onclick="setScope('all')">全局</button></span>
+      <span><button class="mini gray" id="scPick" onclick="setScope('pick')">指定 App</button></span>
+    </div>
+    <div class="hint" id="scopeHint">载入中…</div>
+  </div>
+
+  <div class="card">
+    <h2>伪 ID（DRMID）</h2>
+    <input id="fake" placeholder="64 个 hex 字符（32 字节）" spellcheck="false" autocomplete="off">
+    <div class="btns">
+      <button onclick="genRandom()">随机生成</button>
+      <button class="pri" id="btnApply" onclick="applyFake()">保存并启用</button>
+    </div>
+    <pre id="outHome"></pre>
+    <div class="hint">必须 64 个 hex（32 字节）。过短会 FNV 补尾、过长会退化成 ASCII 拷贝，都会让伪装失效。</div>
+  </div>
+
+  <div class="card">
+    <h2>接管与自检</h2>
+    <div class="hint">接管方式（A = Binder 打槽，不动代码段；B = Native inline hook，改函数本体）</div>
+    <div class="row"><span>当前</span><span class="val" id="modeNow">—</span></div>
+    <div class="btns three" id="modeBtns">
+      <button data-m="x" onclick="setMode('x')">自动 A+B</button>
+      <button data-m="a" onclick="setMode('a')">仅 A</button>
+      <button data-m="b" onclick="setMode('b')">仅 B</button>
+    </div>
+    <div class="hint" style="margin:8px 0 0">A 更稳、B 更彻底。切换会自动重启 HAL，几秒后生效。</div>
+    <div style="display:flex;gap:9px;margin-top:10px">
+      <button class="mini gray" onclick="act('restart','重启 HAL 让 hook 重新挂载？')">重启 HAL</button>
+      <button class="mini" onclick="chk()">检查是否生效</button>
+    </div>
+    <pre id="chkOut" style="display:none;white-space:pre;font-family:ui-monospace,monospace;font-size:11px;line-height:1.6;background:#f5f7fa;border:1px solid #e6ebf2;padding:10px;border-radius:9px;margin:8px 0 0;min-height:140px;max-height:60vh;overflow:auto"></pre>
+  </div>
+
+</div>
+
+<!-- ========== 应用 ========== -->
+<div class="page" id="p-apps">
+  <div class="card">
+    <h2>目标应用</h2>
+    <input id="appPkgInput" placeholder="com.tencent.tmgp.dfm" spellcheck="false" autocomplete="off">
+    <div class="hint" style="margin:6px 0 0">填主包名即可，渠道包（.mi / .hw / .vivo）会自动一起处理。</div>
+
+    <div class="row"><span>匹配到</span><span class="val" id="appMatch">—</span></div>
+    <div class="row"><span>运行</span><span class="val" id="appRun">—</span></div>
+
+    <div class="btns">
+      <button onclick="actApp('clean','清理设备指纹文件？需要重新登录游戏。')">清理指纹</button>
+      <button onclick="actApp('gclean','清理缓存与数据库？可能需要重新加载资源。')">清理缓存</button>
+    </div>
+
+    <pre id="outApp"></pre>
+  </div>
+
+  <div class="card">
+    <h2>伪装范围</h2>
+    <div class="hint" style="margin:0 0 9px">不选 = 对所有 App 伪装；选中后只对勾选的生效。</div>
+    <input id="saSearch" placeholder="搜索应用名或包名" oninput="saFilter()" autocomplete="off" spellcheck="false">
+    <div class="appList" id="saList"></div>
+    <div class="hint" id="saCount" style="margin:8px 0 0"></div>
+    <div class="btns four" style="margin-top:12px">
+      <button class="pri" onclick="saSave()">保存</button>
+      <button onclick="saAll()">全选</button>
+      <button onclick="saNone()">清空</button>
+      <button onclick="saLoad(1)">刷新</button>
+    </div>
+    <pre id="saOut"></pre>
+  </div>
+
+  <div class="card tight">
+    <div class="hint" style="margin:0">只改 DRMID 不够，腾讯系还会读 ACE / Qimei / TDM / MSDK 等指纹，由上面的「清理指纹」一并处理。</div>
+  </div>
+</div>
+
+<!-- ========== 设置 ========== -->
+<div class="page" id="p-set">
+
+  <div class="card">
+    <h2>版本</h2>
+    <div class="row"><span>授权</span><span class="val" id="licAuth"><span class="pill warn">未激活</span></span></div>
+    <div class="row"><span>功能</span><span class="val"><span class="pill ok">全部可用</span></span></div>
+  </div>
+
+  <div class="card">
+    <h2>卡密</h2>
+    <div class="row"><span>当前</span><span class="val" id="licNow" style="word-break:break-all">—</span></div>
+    <div class="row"><span>状态</span><span class="val" id="licStat">—</span></div>
+    <input id="licInput" placeholder="粘贴新卡密以更换" spellcheck="false" autocomplete="off">
+    <div class="btns" style="margin:8px 0 0">
+      <button class="mini" id="saSortBtn" onclick="saToggleSort()">排序：默认</button>
+    </div>
+    <div class="btns" style="margin-top:8px">
+      <button class="pri" onclick="licSave()">保存卡密</button>
+      <button onclick="licClear()">清除</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>操作</h2>
+    <div class="btns big">
+      <button class="pri" onclick="actInject()">重新注入</button>
+      <button onclick="act('logs 40','')">查看日志</button>
+    </div>
+    <div class="btns">
+      <button onclick="act('check','')">适配自检</button>
+      <button onclick="act('getlib','把 Widevine 库导出到 Download？')">导出 DRM 库</button>
+    </div>
+    <pre id="outSet"></pre>
+    <pre id="outInject"></pre>
+  </div>
+
+  <div class="card">
+    <h2>反馈</h2>
+    <div class="hint" style="margin:0 0 10px">含诊断、日志与注入结果，生成后点「复制全部」发我。</div>
+    <div class="btns one big"><button class="pri" onclick="feedbackRun()">生成反馈包</button></div>
+    <pre id="fbOut"></pre>
+    <div class="btns one" id="fbCopyRow" style="display:none"><button onclick="fbCopy()">复制全部</button></div>
+  </div>
+
+  <div class="card tight">
+    <a class="btlink" href="https://t.me/jiyumu66" target="_blank">TG 频道 @jiyumu66</a>
+    <div class="hint" style="margin-top:7px">最新版与适配说明都在这里。</div>
+  </div>
+
+<div class="foot">DRMask <span id="footVer">v5.2</span> · 首次安装需重启</div>
+</div>
+
+
+<nav>
+  <a href="#" class="on" data-p="p-home" onclick="go('p-home',this);return false">
+    <span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg></span><span>首页</span>
+  </a>
+  <a href="#" data-p="p-apps" onclick="go('p-apps',this);return false">
+    <span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4.5"/><line x1="4" y1="10" x2="20" y2="10"/></svg></span><span>应用</span>
+  </a>
+  <a href="#" data-p="p-set" onclick="go('p-set',this);return false">
+    <span class="ic"><svg viewBox="0 0 24 24"><line x1="4" y1="8.5" x2="20" y2="8.5"/><circle cx="9.5" cy="8.5" r="2.3" fill="currentColor" stroke="none"/><line x1="4" y1="15.5" x2="20" y2="15.5"/><circle cx="15" cy="15.5" r="2.3" fill="currentColor" stroke="none"/></svg></span><span>设置</span>
+  </a>
+</nav>
+
+
+<div id="licGate">
+  <div class="lgBox">
+    <div class="lgTitle">需要卡密</div>
+    <div class="lgTip">首次使用请填入卡密。填入后自动激活，之后可在「设置 → 卡密」里更换。</div>
+    <input id="licGateInput" placeholder="粘贴卡密" spellcheck="false" autocomplete="off">
+    <button class="lgBtn" id="licGateBtn" onclick="licGateSave()">激活</button>
+    <div class="lgErr" id="licGateErr"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="noticeMask">
+  <div id="noticeBox">
+    <div class="nTitle">公告</div>
+    <div class="nBody" id="noticeBody"></div>
+    <div class="nBtns">
+      <button class="nGhost" onclick="noticeClose(true)">今天不再提示</button>
+      <button class="nPri" onclick="noticeClose(false)">确定</button>
+    </div>
+  </div>
+</div>
+
+
+<script>
+var MOD = '/data/adb/modules/drmshift';
+
+/* ---------- 桥接检测：只认有 exec 方法的对象 ---------- */
+var BR = null, BRNAME = '未找到', BRKEYS = '';
+(function(){
+  var names = ["ksu","kernelsu","sukisu","apatch","KernelSU","KernelSUWebUI"];
+  for (var i=0;i<names.length;i++){
+    try{
+      var o = window[names[i]];
+      if (o && typeof o.exec === 'function'){
+        BR = o; BRNAME = names[i];
+        try { BRKEYS = Object.keys(o).join(','); } catch(e){ BRKEYS = '?'; }
+        return;
+      }
+    }catch(e){}
+  }
+})();
+
+/* confirm 在部分 WebUI WebView 里恒返回 false（点了没反应就是这个原因）。
+ * 这些都是可逆操作，直接执行；需要二次确认的地方用两段式按钮。 */
+function ask(){ return true; }
+
+function toast(m,ms){
+  var t=document.getElementById('toast');
+  t.textContent=m; t.classList.add('on');
+  clearTimeout(t._t); t._t=setTimeout(function(){t.classList.remove('on')},ms||2000);
+}
+
+/* ---------- exec ----------
+ * KernelSU / SukiSU 的签名是 exec(cmd, options) 且返回 Promise，
+ * options 是对象。第二参数传函数会被当 options 丢掉，导致 Promise 永不 resolve。
+ * 所以这里先只传 cmd 拿 Promise；只有当返回 undefined（旧版 callback API）才补传 callback。
+ */
+function exec(cmd, cb){
+  if(!BR){ if(cb) cb('NO_BRIDGE'); return; }
+
+  var done = false;
+  function finish(s){ if(done) return; done = true; if(cb) cb(s); }
+
+  function handleReturn(r){
+    if (r && typeof r.then === 'function'){
+      r.then(function(v){
+        var s;
+        if (v && typeof v === 'object')
+          s = (v.stdout||'') + (v.stderr ? ('\n'+v.stderr) : '');
+        else
+          s = (v == null) ? '' : String(v);
+        finish(s);
+      })['catch'](function(e){
+        finish('ERR: ' + ((e && e.message) || e));
+      });
+      return true;
+    }
+    if (typeof r === 'string'){ finish(r); return true; }
+    return false;
+  }
+
+  try{
+    /* 第一方案：只传命令 */
+    var r = BR.exec(cmd);
+    if (handleReturn(r)) return;
+
+    /* 第二方案：返回 undefined，说明是 callback 风格，补传回调 */
+    BR.exec(cmd, function(errno, stdout, stderr){
+      finish((stdout||'') + (stderr ? ('\n'+stderr) : ''));
+    });
+
+    setTimeout(function(){ finish('TIMEOUT'); }, 20000);
+  }catch(e){
+    finish('ERR: ' + e.message);
+  }
+}
+
+/* ---------- 导航 ---------- */
+function go(id, el){
+  var ps=document.querySelectorAll('.page');
+  for(var i=0;i<ps.length;i++) ps[i].classList.remove('on');
+  document.getElementById(id).classList.add('on');
+  var as=document.querySelectorAll('nav a');
+  for(var j=0;j<as.length;j++) as[j].classList.remove('on');
+  if(el) el.classList.add('on');
+  if(id==='p-apps'){ setTimeout(function(){ refreshApps(); }, 30); setTimeout(function(){ saLoad(); }, 60); }
+  if(id==='p-set'){ setTimeout(function(){ refreshSettings(); }, 30); }
+  window.scrollTo(0,0);
+}
+
+function setPill(id,txt,cls){
+  var e=document.getElementById(id);
+  if(e) e.innerHTML='<span class="pill '+cls+'">'+txt+'</span>';
+}
+
+/* ---------- 状态 ---------- */
+/* ---------- 版本检查（读仓库里的 version.json） ----------
+   只做提示，不锁功能：拉到失败的设备（没网/被墙）静默跳过。 */
+var UPD_URL='https://raw.githubusercontent.com/liyuzhanggg/DRMID-Swap/master/version.json';
+var UPD_INFO=null;
+
+function openUpdate(){
+  if(UPD_INFO && UPD_INFO.url){ try{ window.open(UPD_INFO.url,'_blank'); }catch(e){} }
+}
+
+function checkUpdate(){
+  exec('cat '+MOD+'/build.info', function(info){
+    var cur=0;
+    var m=/build_ts_id=(\d+)/.exec(String(info||''));
+    if(m) cur=parseInt(m[1],10);
+    try{
+      fetch(UPD_URL,{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){
+        UPD_INFO=j;
+        var code=parseInt(j.code||0,10);
+        if(cur>0 && code>cur){
+          var el=document.getElementById('verNew');
+          var t=el&&el.querySelector('.pill');
+          if(t) t.textContent='有新版本 '+ (j.version||'');
+          if(el) el.style.display='inline';
+        }
+      }).catch(function(){});
+    }catch(e){}
+  });
+}
+
+/* 把 "a=1|b=2|..." 解析成对象；比固定正则抗改动 */
+function parseKV(txt){
+  var o={}, s=String(txt||'');
+  if(!s) return null;
+  s.split('|').forEach(function(seg){
+    var i=seg.indexOf('=');
+    if(i<=0) return;
+    o[seg.slice(0,i)]=seg.slice(i+1);
+  });
+  return o;
+}
+
+function setMode(m){
+  var names={x:'自动 A+B',a:'仅 A',b:'仅 B'};
+  /* 不用 window.confirm：部分 WebView（含模块管理器的 WebUI）里 confirm
+   * 始终返回 false，导致点了完全没反应。切换是可逆操作，直接执行更合适。 */
+
+  /* 立即高亮，别等 shell 回来；失败再回滚 */
+  markMode(m);
+  exec('sh '+MOD+'/core.sh mode set '+m, function(o){
+    var out=String(o||'');
+    if(out.indexOf('用法')>=0 || out.indexOf('失败')>=0){
+      toast('切换失败：'+(out.split('\n').pop()||'未知原因'), 4000);
+    } else {
+      toast('已切到 '+(names[m]||m)+'，HAL 重启中', 3000);
+    }
+    setTimeout(refreshHome, 3000);
+    setTimeout(refreshHome, 7000);
+  });
+}
+
+/* 高亮当前接管方式（按钮 + 顶部状态行共用） */
+function markMode(mv){
+  var wrap=document.getElementById('modeBtns');
+  if(wrap){
+    var bs=wrap.querySelectorAll('button');
+    for(var i=0;i<bs.length;i++){
+      var on=(bs[i].getAttribute('data-m')===mv);
+      bs[i].className = on ? 'pri' : '';
+    }
+  }
+  var now=document.getElementById('modeNow');
+  if(now){
+    var txt = mv==='a'?'仅 A':(mv==='b'?'仅 B':'自动 A+B');
+    now.innerHTML='<span class="pill ok">'+txt+'</span>';
+  }
+}
+
+
+/* 只在内容变化时写 DOM，避免每次轮询整块重绘 */
+function setRow(id, html){
+  var e=document.getElementById(id);
+  if(!e || e.__html===html) return;
+  e.__html=html;
+  e.innerHTML=html;
+  var p=e.querySelector('.pill');
+  if(p){ p.classList.remove('flash'); void p.offsetWidth; p.classList.add('flash'); }
+}
+
+
+/* ---------- 开屏收起 ---------- */
+var __splashDone=false;
+function splashOff(){
+  if(__splashDone) return;
+  __splashDone=true;
+  var el=document.getElementById('splash');
+  if(!el) return;
+  el.classList.add('out');
+  setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); },400);
+}
+/* 兜底：最多 900ms 一定收起，绝不让首屏卡住 */
+setTimeout(splashOff, 900);
+document.addEventListener('DOMContentLoaded', function(){
+  var v=document.getElementById('footVer');
+  var sv=document.getElementById('splashVer');
+  if(v && sv) sv.textContent = v.textContent || 'v8.4';
+  try{ applyRemote(); }catch(e){}     /* 首屏就把公告/停用状态读到 */
+});
+
+
+/* 远程配置：公告弹窗 / 停用提示 */
+var NOTICE_TEXT = '';
+
+function nHash(str){
+  var h=5381, i;
+  for(i=0;i<str.length;i++){ h=((h*33) ^ str.charCodeAt(i)) >>> 0; }
+  return h.toString(36);
+}
+function nToday(){
+  var d=new Date();
+  return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+}
+/* 今天不再提示：记住"日期 + 公告指纹"，公告内容一换就重新弹 */
+function noticeSkipped(text){
+  try{
+    var v=localStorage.getItem('drm_notice_skip')||'';
+    return v === nToday()+'|'+nHash(text);
+  }catch(e){ return false; }
+}
+function showNoticeModal(text){
+  var mask=document.getElementById('noticeMask');
+  var body=document.getElementById('noticeBody');
+  if(!mask || !body) return;
+  body.textContent=text;
+  mask.classList.add('on');
+  window.__noticeShown=text;
+}
+function noticeClose(never){
+  var mask=document.getElementById('noticeMask');
+  if(mask) mask.classList.remove('on');
+  var t=window.__noticeShown||'';
+  if(never && t){
+    try{ localStorage.setItem('drm_notice_skip', nToday()+'|'+nHash(t)); }catch(e){}
+    toast('今天不再提示', 1500);
+  }
+}
+
+function applyRemote(){
+  exec('cat /data/vendor/mediadrm/remote.json 2>/dev/null', function(o){
+    var raw=String(o||'').trim();
+    if(!raw){ return; }
+    var plain=raw.replace(/\\"/g,'"').replace(/\\\\/g,'\\');
+    var notice='', enabled=true, ok=false;
+    try{ var j=JSON.parse(plain); notice=j.notice||''; enabled=(j.enabled!==false); ok=true; }catch(e){}
+    if(!ok){
+      var mN=/"notice"\s*:\s*"([^"]*)"/.exec(plain);
+      if(mN) notice=mN[1];
+      if(/"enabled"\s*:\s*false/.test(plain)) enabled=false;
+    }
+    notice = (notice||'').trim();
+
+    if(notice && notice !== NOTICE_TEXT && !noticeSkipped(notice)){
+      NOTICE_TEXT = notice;
+      showNoticeModal(notice);
+    }
+  });
+}
+
+
+/* ---------- 卡密 ---------- */
+function licSave(){
+  var el=document.getElementById('licInput');
+  var v=(el&&el.value||'').trim();
+  if(!v){ toast('请先粘贴卡密'); return; }
+  toast('正在保存…');
+  exec('sh '+MOD+'/core.sh license set '+v.replace(/[^\x21-\x7e]/g,''), function(o){
+    toast('已保存，正在重新注入');
+    setTimeout(refreshHome, 1200);
+  });
+}
+function licClear(){
+  if(!ask('清除卡密？将回到免费版。')) return;
+  exec('sh '+MOD+'/core.sh license clear', function(){
+    toast('已清除');
+    setTimeout(refreshHome, 1200);
+  });
+}
+
+
+/* ---------- 卡密门 ---------- */
+var licLocked = null;
+function licApply(m){
+  var st = m && m.lic !== undefined ? String(m.lic) : '';
+  var ok = (st === '1');
+  if(licLocked === ok) return;          /* 状态没变就不动 DOM */
+  licLocked = ok;
+  var gate=document.getElementById('licGate');
+  var nav=document.querySelector('nav');
+  if(ok){
+    if(gate) gate.classList.remove('on');
+    if(nav) nav.style.display='';
+    setTimeout(function(){ try{ splashOff(); }catch(e){} }, 60);
+  }else{
+    if(gate) gate.classList.add('on');
+    if(nav) nav.style.display='none';
+    try{ splashOff(); }catch(e){}
+  }
+}
+function licGateSave(){
+  var el=document.getElementById('licGateInput');
+  var err=document.getElementById('licGateErr');
+  var btn=document.getElementById('licGateBtn');
+  var v=(el&&el.value||'').trim();
+  if(err) err.textContent='';
+
+  /* 先做格式校验：签名卡密 = 十六进制 + '-' + 十六进制 */
+  /* 卡密可能是「签名卡密」（十六进制-十六进制）或「自定义码」（DRM-XXXX），
+     统一只做基本检查，真正的判定交给服务器 */
+  if(v.length < 4 || /\s/.test(v)){
+    if(err) err.textContent='卡密不能为空或包含空格';
+    return;
+  }
+  if(btn){ btn.disabled=true; btn.textContent='校验中…'; }
+
+  /* 只提交，不在界面里等 curl */
+  exec('sh '+MOD+'/core.sh licreq '+v, function(){
+    var tries=0;
+    var t=setInterval(function(){
+      tries++;
+      exec('cut -c1 /data/vendor/mediadrm/lic_state 2>/dev/null', function(o2){
+        var st=String(o2||'').trim();
+        if(st==='1'){
+          clearInterval(t);
+          if(btn){ btn.disabled=false; btn.textContent='激活'; }
+          toast('激活成功');
+          refreshHome();
+        }else if(tries>=20){
+          clearInterval(t);
+          if(btn){ btn.disabled=false; btn.textContent='激活'; }
+          if(err){
+            err.textContent = (st==='-1')
+              ? '卡密无效 / 已过期 / 已被其他设备绑定'
+              : '服务器没响应（检查是否开了 VPN），或卡密未通过校验';
+          }
+        }
+      });
+    }, 1500);
+  });
+}
+
+function chLabel(c){
+  c=String(c||'none');
+  return c==='zn'?'Zygisk Next':(c==='ptrace'?'ptrace':(c==='ldpre'?'LD_PRELOAD':'无通道'));
+}
+
+function refreshHome(){
+  /* 页面不可见时不轮询，省电也省 root shell 调用 */
+  if(document.hidden) return;
+
+  /* 优先读缓存文件（一次 cat，约 30ms）；过期或不存在才现算 */
+  exec('cat /data/vendor/mediadrm/quickstat 2>/dev/null', function(o){
+    var line=String(o||'').trim();
+    var m0=parseKV(line);
+    var ts=m0&&m0.ts?parseInt(m0.ts,10):0;
+    var now=Math.floor(Date.now()/1000);
+    if(m0 && m0.OK==='1' && ts && (now-ts)<35){ handle(m0); return; }
+    exec('sh '+MOD+'/tools/quick.sh stat 2>/dev/null', function(o2){
+      var m1=parseKV(o2);
+      if(!m1 || m1.OK!=='1'){
+        String(o2||'').split(/\r?\n/).forEach(function(ln){
+          var t=parseKV(ln); if(t && t.OK==='1') m1=t;
+        });
+      }
+      handle(m1);
+    });
+  });
+
+  function handle(m){
+    if(!m || m.OK!=='1'){
+      ['setInj','setCh','setWl','setExp','setRepl'].forEach(function(id){
+        setRow(id,'<span class="pill">—</span>');
+      });
+      splashOff();          /* 拿不到数据也要收，别让用户盯着开屏 */
+      return;
+    }
+    splashOff();            /* 数据到手，立刻结束开屏 */
+    setRow('setInj',(m.inj==='1'
+        ? '<span class="pill ok">已注入</span>'
+        : '<span class="pill warn">未注入</span>')
+      + '<span class="pill">'+chLabel(m.ch)+'</span>');
+
+    var mv=m.mode||'x';
+    setRow('setCh','<span class="pill ok">'+(mv==='a'?'仅 A':(mv==='b'?'仅 B':'自动 A+B'))+'</span>');
+    markMode(mv);
+
+    try{ licApply(m); }catch(e){}
+
+    /* 状态行：远程停用 / 时间异常 / 正常 */
+    var roff=(m.roff==='1'), coff=(m.coff==='1'), en=(m.en==='1');
+    var btnOff=document.getElementById('btnOffSpoof');
+    if(roff){
+      setRow('setState','<span class="pill no">模块已被远程停用</span>');
+      if(btnOff) btnOff.style.display='none';
+    }else if(coff){
+      setRow('setState','<span class="pill no">系统时间异常，已停用</span>');
+      if(btnOff) btnOff.style.display='';
+    }else if(en){
+      setRow('setState','<span class="pill ok">伪装中</span>');
+      if(btnOff) btnOff.style.display='';
+    }else{
+      setRow('setState','<span class="pill warn">已手动关闭</span>');
+      if(btnOff) btnOff.style.display='';
+    }
+
+    var r=parseInt(m.repl,10)||0;       /* 累计（跨 HAL 重启） */
+    var rs=parseInt(m.repls,10)||0;     /* 本次 HAL 会话 */
+    setRow('setRepl', r>0
+      ? '<span class="pill ok">'+r+' 次</span>'+
+        (rs>0 && rs!==r ? '<span class="pill">本次 '+rs+'</span>' : '')
+      : '<span class="pill warn">0 次</span>');
+
+    var d=parseInt(m.days,10), dt=m.exp||'';
+    if(!isNaN(d)){
+      setRow('setExp', d>0
+        ? '<span class="pill ok">剩 '+d+' 天'+(dt?'<span class="sub">'+dt+'</span>':'')+'</span>'
+        : '<span class="pill warn">已过期'+(dt?'<span class="sub">'+dt+'</span>':'')+'</span>');
+    } else {
+      setRow('setExp','<span class="pill">'+(dt||'—')+'</span>');
+    }
+
+    /* 伪装范围：读一次白名单 */
+    exec('sh '+MOD+'/core.sh config get spoof_apps', function(sp){
+      var l=String(sp||'').trim().split('\n').pop().trim();
+      var n=l ? l.split(';').filter(function(x){return x;}).length : 0;
+      setRow('setWl', n>0 ? '<span class="pill ok">'+n+' 个 App</span>'
+                          : '<span class="pill">全局</span>');
+    });
+
+    /* 16 字节：常驻开关 */
+    var s16=parseInt(m.s16,10)||0, l16=(m.len16||'off');
+    var n16=document.getElementById('set16');
+    if(n16){
+      var on=(l16==='1');
+      var label = on ? '已开启' : (s16>0 ? ('关（检测到 '+s16+' 次 16 字节）') : '关');
+      n16.innerHTML='<span class="sw'+(on?' on':'')+'" onclick="toggle16(event)"></span>'
+        + '<span style="margin-left:8px;font-size:12px;color:'+(on?'#1a8f3c':'#8b93a1')+'">'+label+'</span>';
+    }
+    /* 没开但检测到 16 字节写入 → 顶部黄条提示 */
+    var w16=document.getElementById('w16');
+    if(w16) w16.style.display=(s16>=3 && r===0 && l16!=='1')?'':'none';
+
+    try{ applyRemote(); }catch(e){}
+
+    /* 非官方提示 */
+    var tp=document.getElementById('wTamper');
+    if(tp) tp.style.display=(m.tamper==='tampered')?'':'none';
+
+    /* 伪 ID 输入框只在空的时候填 */
+    var el=document.getElementById('fake');
+    if(el && !el.value){
+      exec('sh '+MOD+'/core.sh config get fake', function(fv){
+        var v=String(fv||'').trim().split('\n').pop().trim();
+        if(/^[0-9a-fA-F]{64}$/.test(v)) el.value=v;
+      });
+    }
+  }   /* handle() 结束 */
+}
+
+function refreshApps(){
+  var inp=document.getElementById('appPkgInput');
+  exec('sh '+MOD+'/core.sh config get target', function(t){
+    var pkg=String(t||'').trim().split('\n').pop().trim();
+    if(inp && !inp.value) inp.value = pkg || '';
+
+    if(!pkg){ setPill('appMatch','未设置','warn'); setPill('appRun','—','warn'); return; }
+
+    /* 匹配到几个包（渠道包） */
+    exec('sh '+MOD+'/core.sh pkgs 2>/dev/null | wc -l', function(n){
+      var c=parseInt((n||'0').trim(),10)||0;
+      setPill('appMatch', c>0 ? c+' 个包' : '未匹配', c>0?'ok':'warn');
+    });
+    /* 是否在运行 */
+    exec('pidof '+pkg, function(pid){
+      var p=String(pid||'').trim();
+      setPill('appRun', p ? '运行中' : '未运行', p?'ok':'no');
+    });
+  });
+}
+
+function chName(c){
+  c=String(c||'zn');
+  if(c==='ldpre') return 'LD_PRELOAD';
+  if(c==='ptrace') return 'ptrace';
+  if(c==='none') return '无通道';
+  return 'Zygisk Next';
+}
+
+function refreshSettings(){
+  /* 当前卡密 + 授权状态 */
+  exec('cat /data/vendor/mediadrm/license.key 2>/dev/null', function(k){
+    var el=document.getElementById('licNow');
+    var v=String(k||'').trim();
+    if(el) el.textContent = v || '未填写';
+  });
+  exec('cat /data/vendor/mediadrm/lic_state 2>/dev/null', function(st){
+    var el=document.getElementById('licStat');
+    var t=String(st||'').trim();
+    if(!el) return;
+    if(!t){ el.innerHTML='<span class="pill warn">未激活</span>'; return; }
+    var p=t.split('|');
+    var ok=p[0]==='1';
+    var auth=document.getElementById('licAuth');
+    if(auth) auth.innerHTML='<span class="pill '+(ok?'ok':'warn')+'">'+(ok?'已激活':'未激活')+'</span>';
+    if(ok){
+      var exp=parseInt(p[2],10)||0;
+      var d=exp?new Date(exp*1000):null;
+      var txt=(p[3]||'已激活') + (d ? ' 至 '+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0') : '');
+      el.innerHTML='<span class="pill ok">'+txt+'</span>';
+    }else{
+      el.innerHTML='<span class="pill no">'+(p[3]||'无效')+'</span>';
+    }
+  });
+
+  var br=document.getElementById('brName');
+  if(br){
+    br.innerHTML = BR ? '<span class="pill ok">'+BRNAME+'</span>'
+                      : '<span class="pill no">未找到</span>';
+  }
+}
+
+/* 从后台切回来时立即刷新一次，避免看到过期数据 */
+document.addEventListener('visibilitychange', function(){
+  if(!document.hidden && typeof refreshHome==='function') refreshHome();
+});
+
+function refreshApps(){
+  exec('sh '+MOD+'/core.sh config get target', function(t){
+    var pkg=String(t||'').trim().split('\n').pop().trim();
+    var e=document.getElementById('appPkg');
+    if(e) e.textContent = pkg || '未设置';
+    if(!pkg){ setPill('appRun','未设置','warn'); return; }
+    exec('sh '+MOD+'/core.sh config get target >/dev/null; pidof '+pkg, function(o){
+      var pid=String(o||'').trim();
+      setPill('appRun', pid ? '运行中' : '未运行', pid ? 'ok' : 'no');
+    });
+  });
+  exec('sh '+MOD+'/core.sh pkgs | wc -l', function(o){
+    if ((o||'').indexOf('NO_BRIDGE') >= 0) return;
+    var c = parseInt((o||'0').trim(), 10);
+    if (isNaN(c)) c = 0;
+    setPill('appMatch', c + ' 个', c > 0 ? 'ok' : 'warn');
+  });
+}
+
+function chName(c){
+  c=String(c||'zn');
+  if(c==='ldpre') return 'LD_PRELOAD';
+  if(c==='ptrace') return 'ptrace';
+  if(c==='none') return '无通道';
+  return 'Zygisk Next';
+}
+
+function genRandom(){
+  toast('正在生成…',6000);
+  var box = document.getElementById('outHome');
+  /* WebUI 的 exec 对多行 stdout 只回最后一行，
+   * 所以生成后用 config get 单独读一次，保证拿到的是纯 64 hex。 */
+  exec('sh '+MOD+'/core.sh set random >/dev/null 2>&1; sh '+MOD+'/core.sh config get fake',
+    function(o){
+      var lines = (o||'').split('\n').filter(function(x){ return x.trim(); });
+      var v = lines.length ? lines[lines.length-1].trim() : '';
+      if(/^[0-9a-fA-F]{64}$/.test(v)){
+        document.getElementById('fake').value = v;
+        box.textContent = '已生成: ' + v;
+        toast('已生成');
+      } else {
+        box.textContent = '生成失败\n\n原始返回:\n' + (o || '(空)') +
+          '\n\n桥接: ' + (BR ? BRNAME : '未找到');
+        toast('生成失败，看下方输出', 3500);
+      }
+    });
+}
+
+var applying = false;   /* 防重入 */
+
+function applyFake(){
+  var v = document.getElementById('fake').value.trim();
+  if(!/^[0-9a-fA-F]{64}$/.test(v)){ toast('必须是 64 个 hex 字符'); return; }
+  if(applying){ toast('正在处理，请稍候…', 1500); return; }
+
+  var box = document.getElementById('outHome');
+  var btn = document.getElementById('btnApply');
+  var old = btn ? btn.textContent : '保存并启用';
+
+  applying = true;
+  if(btn){ btn.disabled = true; btn.textContent = '处理中…'; }
+  box.textContent = '正在保存…';
+
+  /* 先让这一帧画出来，再去调 shell。
+   * WebUI 的 exec 是阻塞桥接，紧接着调用会把按钮状态一起卡住，
+   * 表现为"点了半天没反应"。 */
+  var go = function(){ runApply(); };
+  if(window.requestAnimationFrame){
+    requestAnimationFrame(function(){ requestAnimationFrame(go); });
+  } else {
+    setTimeout(go, 0);
+  }
+  var _deferred = true;
+  function runApply(){ _deferred = false; doApply(); }
+
+  /* 看门狗：无论命令有没有回调，12 秒后一定把按钮恢复，
+   * 避免 exec 超时/异常时按钮永久卡在 disabled 状态。 */
+  var dog = setTimeout(function(){
+    if(!applying) return;
+    applying = false;
+    if(btn){ btn.disabled = false; btn.textContent = old || '保存并启用'; }
+    box.textContent = '操作超时，按钮已恢复\n\n可重试；若反复超时请检查 HAL 是否在运行';
+    toast('操作超时，可重试', 3000);
+  }, 12000);
+
+  function done(msg, extra){
+    clearTimeout(dog);
+    if(applying){
+      applying = false;
+      if(btn){ btn.disabled = false; btn.textContent = old || '保存并启用'; }
+    }
+    box.textContent = msg + (extra ? ('\n' + extra) : '');
+  }
+
+  /* 一次轻量调用搞定：写配置 + 触发注入（注入在后台跑，不阻塞）。
+   * 已注入的 so 会热更新伪值，不需要重启 HAL —— 这也是"点一次就生效"的原因。
+   * 失败或脚本缺失时退回原来的 core.sh 流程。 */
+  function doApply(){
+    exec('sh '+MOD+'/tools/quick.sh apply '+v, function(o){
+      var out=String(o||'');
+      if(out.indexOf('OK|applied')>=0){
+        done('已应用（热更新）', '已注入的进程会直接用新值，无需重启 HAL');
+        toast('已应用');
+        refreshHome();
+        setTimeout(refreshHome, 1200);
+        setTimeout(refreshHome, 3000);
+        return;
+      }
+      if(out.indexOf('ERR|')>=0){
+        done('应用失败', out.replace(/\n/g,' '));
+        toast('应用失败', 3500);
+        return;
+      }
+      /* 兜底：老流程 */
+      box.textContent = '正在应用（兼容模式）…';
+      exec('sh '+MOD+'/core.sh set '+v+' >/dev/null 2>&1; sh '+MOD+'/core.sh apply quiet', function(o2){
+        done('已应用', o2 || '几秒后首页会更新');
+        toast('已应用');
+        refreshHome();
+        setTimeout(refreshHome, 2500);
+      });
+    });
+  }
+}
+
+
+function act(cmd, ask, tmo){
+  /* 确认统一走 ask()（WebView 的 confirm 恒为 false，不能用） */
+  var btn = (typeof event !== 'undefined' && event && (event.currentTarget || event.target)) ? (event.currentTarget || event.target) : null;
+  var old = btn ? btn.textContent : '';
+  var box = document.getElementById('outHome');
+  var box2 = document.getElementById('outSet');
+
+  if(btn){ btn.disabled = true; btn.textContent = '执行中…'; }
+  if(box) box.textContent = '执行中：' + cmd + ' …';
+  if(box2) box2.textContent = '执行中：' + cmd + ' …';
+
+  var finished = false;
+  function restore(){
+    if(finished) return;
+    finished = true;
+    if(btn){ btn.disabled = false; btn.textContent = old; }
+  }
+  /* 看门狗：20 秒内没回调就强制恢复按钮 */
+  var dog = setTimeout(function(){
+    restore();
+    if(box) box.textContent = '执行超时，按钮已恢复\n' + cmd;
+    if(box2) box2.textContent = '执行超时，按钮已恢复\n' + cmd;
+    toast('执行超时，可重试', 3000);
+  }, tmo || 20000);
+
+  setTimeout(function(){
+    exec('sh '+MOD+'/core.sh '+cmd, function(o){
+      clearTimeout(dog);
+      restore();
+      if(box) box.textContent = o || '(无输出)';
+      if(box2) box2.textContent = o || '(无输出)';
+      toast('完成');
+      refreshHome();
+    });
+  }, 60);
+}
+
+function actInject(){
+  var box=document.getElementById('outInject');
+  if(box) box.textContent='正在重新注入…（几秒）';
+  /* 用 apply 而不是 inject：apply 会按当前通道（ZN / ptrace / LD_PRELOAD）走，
+   * inject 是 ZN 时代的旧命令，没 ZN 时会直接报错。 */
+  exec('sh '+MOD+'/core.sh apply', function(o){
+    if(box) box.textContent=o||'(无输出)';
+    toast('注入完成，见下方输出');
+  });
+}
+
+function actApp(cmd, askMsg){
+  /* 用输入框里的包名作为清理目标 */
+  var inp=document.getElementById('appPkgInput');
+  var pkg=(inp && inp.value || '').trim();
+  if(pkg && /^[a-zA-Z0-9._]+$/.test(pkg)){
+    exec('sh '+MOD+'/core.sh config set target '+pkg, function(){});
+  }
+  var btn = (typeof event !== 'undefined' && event && (event.currentTarget || event.target)) ? (event.currentTarget || event.target) : null;
+  var old = btn ? btn.textContent : '';
+  var box = document.getElementById('outApp');
+
+  if(btn){ btn.disabled = true; btn.textContent = '清理中…'; }
+  if(box) box.textContent = '正在处理，请稍候…';
+
+  var finished = false;
+  function restore(){
+    if(finished) return;
+    finished = true;
+    if(btn){ btn.disabled = false; btn.textContent = old; }
+  }
+  var dog = setTimeout(function(){
+    restore();
+    if(box) box.textContent = '清理超时，按钮已恢复\n可重试；数据量大时首次会慢一些';
+    toast('清理超时，可重试', 3000);
+  }, 25000);
+
+  setTimeout(function(){
+    exec('sh '+MOD+'/core.sh '+cmd, function(o){
+      clearTimeout(dog);
+      restore();
+      if(box) box.textContent = o || '(无输出)';
+      toast('完成');
+      refreshApps();
+    });
+  }, 60);
+}
+
+var fbKind = '', fbSyms = [], fbText = '';
+
+/* 两排小圆按钮：上面单选，下面多选 */
+function fbBind(){
+  var k=document.getElementById('fbKind');
+  if(k) k.addEventListener('click', function(e){
+    var b=e.target.closest('button'); if(!b) return;
+    var all=k.querySelectorAll('button');
+    for(var i=0;i<all.length;i++) all[i].className='mini gray';
+    b.className='mini'; fbKind=b.getAttribute('data-v');
+  });
+  var w=document.getElementById('fbSym');
+  if(w) w.addEventListener('click', function(e){
+    var b=e.target.closest('button'); if(!b) return;
+    var v=b.getAttribute('data-v'), on=b.className.indexOf('mini')===0 && b.className.indexOf('gray')<0;
+    if(on){ b.className='mini gray'; fbSyms=fbSyms.filter(function(x){return x!==v;});
+            if(!fbSyms.length) fbSyms=[]; }
+    else  { b.className='mini'; if(fbSyms.indexOf(v)<0) fbSyms.push(v); }
+  });
+}
+fbBind();
+
+function fbHeader(){
+  var note=(document.getElementById('fbNote')||{}).value||'';
+  var L='【用户反馈 · 来自 WebUI】\n';
+  L+='  问题类型 : '+(fbKind||'(未选)')+'\n';
+  L+='  现象     : '+(fbSyms.length?fbSyms.join(' / '):'(未选)')+'\n';
+  L+='  补充说明 : '+(note.trim()||'(无)')+'\n';
+  return L;
+}
+
+function fbDecode(raw){
+  var m=/B64BEGIN([A-Za-z0-9+\/=]*)B64END/.exec(raw||'');
+  var t=m?m[1]:'';
+  if(!t) return '';
+  try{
+    var bin=atob(t), arr=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+    return new TextDecoder('utf-8').decode(arr);
+  }catch(e){ return ''; }
+}
+
+function feedbackRun(){
+  var btn=(typeof event!=='undefined'&&event&&(event.currentTarget||event.target))?(event.currentTarget||event.target):null;
+  var old=btn?btn.textContent:'';
+  var box=document.getElementById('fbOut');
+  var row=document.getElementById('fbCopyRow');
+  if(btn){btn.disabled=true;btn.textContent='生成中…';}
+  if(row) row.style.display='none';
+  fbText='';
+  if(box) box.textContent='正在采集诊断与日志…\n（会先重启一次 DRM HAL 抓符号，约 10-15 秒，别退出）';
+
+  var finished=false;
+  function restore(){ if(finished) return; finished=true; if(btn){btn.disabled=false;btn.textContent=old;} }
+  var dog=setTimeout(function(){
+    restore();
+    if(box) box.textContent='超时了。请用命令行执行：\nsh '+MOD+'/core.sh feedback';
+    toast('超时，可改用命令行',4000);
+  },60000);
+
+  /* 把向导里选好的答案写进模块目录，feedback 会把它放到报告开头 */
+  var head=fbHeader().replace(/'/g,"'\\''");
+  exec("printf '%s' '"+head+"' > "+MOD+"/.fb_answers", function(){
+    exec('sh '+MOD+'/core.sh feedback', function(o){
+      clearTimeout(dog); restore();
+      var s=(o||'').trim(), lines=s.split('\n'), path='';
+      for(var i=0;i<lines.length;i++){ if(lines[i].indexOf('/sdcard/')===0) path=lines[i]; }
+      if(!path) path=lines[lines.length-1]||'';
+      if(path.indexOf('/sdcard/')!==0){
+        if(box) box.textContent='生成失败：\n'+(s||'(无输出)')+'\n\n可改用命令行：\nsh '+MOD+'/core.sh feedback';
+        return;
+      }
+      if(box) box.textContent='已生成，正在读取正文…';
+      exec("sh -c 'echo -n B64BEGIN; head -c 200000 \""+path+"\" | base64 -w0; echo -n B64END'", function(r){
+        var txt=fbDecode(r);
+        if(!txt){
+          if(box) box.textContent='✅ 已生成\n'+path+'\n\n（正文读取失败，请直接发送该文件）';
+          toast('已生成'); return;
+        }
+        fbText=txt;
+        if(box){
+          var brief=txt.length>3000?txt.slice(0,3000)+'\n\n…（以下省略，点「复制全部内容」可复制完整报告）':txt;
+          box.textContent=brief;
+        }
+        if(row) row.style.display='';
+        toast('已生成，可直接复制发送',3500);
+      });
+    });
+  });
+}
+
+/* ---------- 应用名/头像 ---------- */
+var APP_NAMES = {
+  'com.tencent.tmgp.dfm':'三角洲行动','com.tencent.tmgp.sgame':'王者荣耀',
+  'com.tencent.tmgp.pubgmhd':'和平精英','com.tencent.tmgp.cod':'使命召唤手游',
+  'com.tencent.mm':'微信','com.tencent.mobileqq':'QQ',
+  'com.tencent.qqlive':'腾讯视频','com.ss.android.ugc.aweme':'抖音',
+  'com.ss.android.ugc.aweme.lite':'抖音极速版','com.smile.gifmaker':'快手',
+  'tv.danmaku.bili':'哔哩哔哩','com.eg.android.AlipayGphone':'支付宝',
+  'com.taobao.taobao':'淘宝','com.jingdong.app.mall':'京东',
+  'com.xunmeng.pinduoduo':'拼多多','com.netease.cloudmusic':'网易云音乐',
+  'com.miHoYo.Yuanshen':'原神','com.miHoYo.hkrpg':'崩坏：星穹铁道',
+  'com.miHoYo.bh3':'崩坏3','com.HoYoverse.hkrpgoversea':'星穹铁道(国际)',
+  'com.autonavi.minimap':'高德地图','com.baidu.BaiduMap':'百度地图',
+  'com.alibaba.android.rimet':'钉钉','com.tencent.wework':'企业微信',
+  'com.netflix.mediaclient':'Netflix','com.google.android.youtube':'YouTube',
+  'com.spotify.music':'Spotify','com.tencent.ig':'PUBG Mobile',
+  'com.garena.game.kgtw':'传说对决','com.mojang.minecraftpe':'Minecraft',
+  // 现场列表里出现过、APK 解析取不到的几个，直接词表兜住
+  'com.baidu.netdisk':'百度网盘','com.baidu.input_mi':'百度输入法',
+  'com.coolapk.market':'酷安','com.kuaishou.nebula':'快手极速版',
+  'com.iflytek.inputmethod.miui':'讯飞输入法',
+  'com.mfcloudcalculate.networkdisk':'中国移动云盘',
+  'com.duokan.reader':'多看阅读','com.UCMobile':'UC浏览器',
+  'com.mipay.wallet':'小米钱包','com.pikcloud.pikpak':'PikPak',
+  // 银行 / 支付（DRMID 常被风控读取）
+  'com.icbc':'中国工商银行','com.chinamworld.main':'中国建设银行',
+  'com.android.bankabc':'中国农业银行','com.chinamworld.bocmbci':'中国银行',
+  'com.bankcomm.Bankcomm':'交通银行','cmb.pb':'招商银行',
+  'com.cmbchina.ccd.pluto.cmbActivity':'掌上生活','com.ecitic.bank.mobile':'中信银行',
+  'com.pingan.paces.ccms':'平安口袋银行','com.yitong.mbank.psbc':'邮储银行',
+  'com.unionpay':'云闪付','com.eg.android.AlipayGphone':'支付宝',
+  // 长视频 / 流媒体（Widevine 重度用户）
+  'com.qiyi.video':'爱奇艺','com.youku.phone':'优酷','com.hunantv.imgo.activity':'芒果TV',
+  'com.sohu.sohuvideo':'搜狐视频','com.tencent.qqlive':'腾讯视频',
+  'com.google.android.apps.youtube.music':'YouTube Music','com.amazon.avod.thirdpartyclient':'Prime Video',
+  'com.disney.disneyplus':'Disney+','com.hbo.hbonow':'Max','tv.twitch.android.app':'Twitch',
+  // 游戏
+  'com.tencent.tmgp.speedmobile':'QQ飞车','com.tencent.tmgp.pubgm':'和平精英(旧)',
+  'com.tencent.lolm':'英雄联盟手游','com.tencent.tmgp.wuxia':'天涯明月刀',
+  'com.netease.party':'蛋仔派对','com.netease.mrzh':'明日之后',
+  'com.netease.onmyoji':'阴阳师','com.netease.g78na.gb':'光遇',
+  'com.miHoYo.ys.bilibili':'原神(B服)','com.miHoYo.enterprise.NGHSoD':'绝区零',
+  'com.papegames.nn4.cn':'无限暖暖','com.hypergryph.arknights':'明日方舟',
+  'com.roblox.client':'Roblox','com.supercell.clashofclans':'部落冲突',
+  'com.tencent.tmgp.dfm':'三角洲行动',
+  'bin.mt.plus':'MT管理器','bin.mt.termex':'MTermEx',
+  'com.xb.sflauncher':'enen启动器','com.duokan.phone.remotecontroller':'小米遥控',
+  'com.mfashiongallery.emag':'小米画报','com.starter.time':'Kairos'
+};
+
+function niceName(pkg){
+  if (APP_NAMES[pkg]) return APP_NAMES[pkg];
+  // 没有内置词条时，取包名最后两段：com.maple.detect -> maple.detect
+  // 只取最后一段会变成 detect / app 这种没有信息量的名字。
+  var p = String(pkg||'').split('.');
+  if (p.length <= 2) return pkg;
+  return p.slice(-2).join('.');
+}
+function avatarColor(str){
+  var h=0; for(var i=0;i<str.length;i++) h=(h*31+str.charCodeAt(i))>>>0;
+  return 'hsl('+(h%360)+',58%,52%)';
+}
+function makeAppRow(pkg, name, icon, selected, onclick){
+  var b=document.createElement('button');
+  b.className='appRow'+(selected?'':' gray');
+  b.setAttribute('data-pkg',pkg);
+  b.title=pkg;
+
+  /* 只显示文字：图标在不同 APK 上时有时无，反而不整齐，这里一律不放 */
+  var meta=document.createElement('span');
+  meta.className='meta';
+  var nm=document.createElement('span'); nm.className='nm'; nm.textContent=name;
+  var pk=document.createElement('span'); pk.className='pk'; pk.textContent=pkg;
+  meta.appendChild(nm); meta.appendChild(pk);
+  b.appendChild(meta);
+
+  var ck=document.createElement('span'); ck.className='ck'; ck.textContent='✓';
+  b.appendChild(ck);
+
+  if(onclick) b.onclick=onclick;
+  return b;
+}
+
+/* ---------- 首页「伪装范围」 ---------- */
+var SCOPE=[];
+function scopeRefresh(){
+  exec('sh '+MOD+'/core.sh config get spoof_apps', function(o){
+    SCOPE=String(o||'').trim().split(';').filter(function(x){return x;});
+    var all=document.getElementById('scAll'), pick=document.getElementById('scPick'),
+        hint=document.getElementById('scopeHint');
+    if(!all) return;
+    if(SCOPE.length===0){
+      all.className='mini'; pick.className='mini gray';
+      if(hint) hint.textContent='当前：对所有 App 伪装（含银行 / 流媒体）';
+    } else {
+      all.className='mini gray'; pick.className='mini';
+      if(hint) hint.textContent='当前：只对 '+SCOPE.length+' 个 App 伪装 —— '+SCOPE.map(niceName).join('、');
+    }
+  });
+}
+
+/* 16 字节开关：点一下开/关，改完自动重启 HAL */
+function toggle16(ev){
+  if(ev && ev.stopPropagation) ev.stopPropagation();
+  var el=document.getElementById('set16');
+  var on = el && el.querySelector('.sw.on');
+  var next = on ? '0' : '1';
+  if(next==='1'){
+    if(!ask('开启 16 字节替换？\n\n新机型（Android 14+）的 DRMID 多为 16 字节，如果你的设备伪装不生效，通常就是这里没开。\n\n少数 App 的密钥也是 16 字节，可能误伤；建议配合白名单使用。')) return;
+  }
+  exec('sh '+MOD+'/core.sh config set len16 '+next, function(){
+    exec('sh '+MOD+'/core.sh restart', function(){
+      toast(next==='1'?'已开启 16 字节，HAL 重启中':'已关闭 16 字节，HAL 重启中');
+      setTimeout(refreshHome, 3000);
+    });
+  });
+}
+
+function enable16(){
+  if(!ask('开启后会对 16 字节的 DRMID 做替换。\n少数 App 的密钥也是 16 字节，可能误伤，建议只对你需要的 App 启用白名单。\n\n继续？')) return;
+  exec('sh '+MOD+'/core.sh config set len16 1', function(o){
+    exec('sh '+MOD+'/core.sh restart', function(){
+      toast('已开启，HAL 重启中'); setTimeout(refreshHome, 3000);
+    });
+  });
+}
+
+function setScope(k){
+  if(k==='all'){
+    exec("sh "+MOD+"/core.sh setapps ''", function(){
+      toast('已切到全局，重启 HAL 后生效'); scopeRefresh(); saLoaded=false;
+    });
+  } else {
+    if(SCOPE.length===0){
+      var nav=document.querySelector('nav a[data-p="p-apps"]');
+      go('p-apps', nav);
+      toast('已默认勾选 DevCheck（验证用），再勾上你要伪装的 App', 3500);
+    } else {
+      var nav2=document.querySelector('nav a[data-p="p-apps"]');
+      go('p-apps', nav2);
+    }
+  }
+}
+
+/* ---------- 伪装范围（白名单） ---------- */
+var saLoaded = false, saSel = [];
+
+function saB64(cmd, cb){
+  exec("sh -c 'echo -n B64BEGIN; "+cmd+" | base64 -w0; echo -n B64END'", function(o){
+    var m=/B64BEGIN([A-Za-z0-9+\/=]*)B64END/.exec(o||''), t=m?m[1]:'';
+    if(!t){ cb(''); return; }
+    try{
+      var bin=atob(t), arr=new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+      cb(new TextDecoder('utf-8').decode(arr));
+    }catch(e){ cb(''); }
+  });
+}
+
+var saAllList = [];
+
+
+/* 应用列表排序：默认 / 名称 / 已选在前 */
+var saSort='default';
+function saToggleSort(){
+  saSort = saSort==='default' ? 'name' : (saSort==='name' ? 'picked' : 'default');
+  try{ localStorage.setItem('drm_sa_sort', saSort); }catch(e){}
+  var b=document.getElementById('saSortBtn');
+  if(b) b.textContent='排序：'+(saSort==='default'?'默认':(saSort==='name'?'名称':'已选在前'));
+  saRender();
+}
+try{ var __s=localStorage.getItem('drm_sa_sort'); if(__s) saSort=__s; }catch(e){}
+
+function saRender(){
+  /* 排序 */
+  (function(){
+    if(saSort==='name'){
+      saAllList.sort(function(a,b){ return String(a.name||a.pkg).localeCompare(String(b.name||b.pkg),'zh'); });
+    }else if(saSort==='picked'){
+      saAllList.sort(function(a,b){
+        var pa=saSel.indexOf(a.pkg)>=0?0:1, pb=saSel.indexOf(b.pkg)>=0?0:1;
+        return pa-pb;
+      });
+    }
+  })();
+  var box=document.getElementById('saList'); if(!box) return;
+  var q=((document.getElementById('saSearch')||{}).value||'').trim().toLowerCase();
+  var arr=saAllList.slice();
+  arr.sort(function(a,b){
+    var sa=saSel.indexOf(a.pkg)>=0, sb=saSel.indexOf(b.pkg)>=0;
+    if(sa!==sb) return sa?-1:1;
+    return (a.name||'').localeCompare(b.name||'','zh');
+  });
+  box.innerHTML='';
+  var n=0;
+  for(var i=0;i<arr.length;i++){
+    var it=arr[i];
+    if(q && (it.name||'').toLowerCase().indexOf(q)<0 && it.pkg.toLowerCase().indexOf(q)<0) continue;
+    n++;
+    var row=makeAppRow(it.pkg, it.name, it.icon, saSel.indexOf(it.pkg)>=0, function(){
+      var p=this.getAttribute('data-pkg');
+      if(this.className.indexOf('gray')>=0){ this.className='appRow'; if(saSel.indexOf(p)<0) saSel.push(p); }
+      else { this.className='appRow gray'; saSel=saSel.filter(function(x){return x!==p;}); }
+      if(p==='flar2.devcheck'){
+        exec('sh '+MOD+'/core.sh devcheck '+((this.className.indexOf('gray')>=0)?'skip':'keep'), function(){});
+      }
+    });
+    box.appendChild(row);
+  }
+  if(n===0) box.innerHTML='<div class="hint" style="text-align:center;padding:14px 0">没有匹配的应用</div>';
+  var c=document.getElementById('saCount');
+  if(c) c.textContent = saSel.length ? ('已选 '+saSel.length+' 个 · 共 '+saAllList.length+' 个应用')
+                                     : ('未选（= 全部）· 共 '+saAllList.length+' 个应用');
+}
+
+function saFilter(){ saRender(); }
+
+var saTries = 0;
+
+function saLoad(force){
+  if(saLoaded && !force) return;
+  var box=document.getElementById('saList');
+  if(box && (force || saTries===0)) box.innerHTML='<div class="hint" style="text-align:center;padding:14px 0">读取中…</div>';
+  exec('sh '+MOD+'/core.sh config get spoof_apps', function(cur){
+    saSel=(String(cur||'').trim()).split(';').filter(function(x){return x;});
+    saB64("sh "+MOD+"/core.sh apps"+(force?" force":""), function(txt){
+      var lines=String(txt||'').split('\n').filter(function(x){return x.trim();});
+      if(!lines.length){
+        /* 后台还在解 APK：等一会儿再取，界面不阻塞 */
+        saTries++;
+        if(box) box.innerHTML='<div class="hint" style="text-align:center;padding:14px 0">'
+                   + '正在解析应用（首次约 5-10 秒，后台进行，可以切别的页）…</div>';
+        if(saTries <= 6) setTimeout(function(){ saLoad(); }, 2000);
+        else if(box) box.innerHTML='<div class="hint" style="text-align:center;padding:14px 0">解析超时，点「刷新」重试</div>';
+        return;
+      }
+      saTries=0;
+      var SYS=/^(com\.miui|com\.android|com\.google|com\.mi\.|com\.xiaomi|com\.qualcomm|com\.dsh|android\.|org\.)/;
+      var GENERIC={app:1,browser:1,lite:1,nova:1,notes:1,news:1,calculator:1,
+                   virtualsim:1,screenrecorder:1,settings:1,theme:1,music:1,
+                   video:1,gallery:1,camera:1,calendar:1,clock:1,weather:1};
+      saAllList=lines.map(function(l){
+        var f=l.split('|');
+        var pkg=f[0]||'';
+        return {pkg:pkg, uid:f[1]||'0', label:f[2]||'', icon:f[3]||'',
+                name:(APP_NAMES[pkg] || f[2] || niceName(pkg))};
+      }).filter(function(x){ return x.pkg && !SYS.test(x.pkg); })
+        .filter(function(x){
+          var tail=String(x.pkg).split('.').pop().toLowerCase();
+          return !GENERIC[(x.label||'').toLowerCase()] && !GENERIC[tail];
+        });
+      /* 兜底去重：同一个包名只保留一条（脚本层已修，这里再防一次） */
+      var __seen={};
+      saAllList=saAllList.filter(function(x){
+        if(__seen[x.pkg]) return false;
+        __seen[x.pkg]=1; return true;
+      });
+
+      saLoaded=true;
+
+      /* DevCheck 默认勾选：它是验证 DRMID 的工具，白名单模式下落选的话
+       * 用户会以为"伪装没生效"。只有用户主动取消过（.devcheck_skip）才不勾。 */
+      if(saAllList.some(function(x){return x.pkg==='flar2.devcheck';})){
+        exec('sh '+MOD+'/core.sh devcheck', function(pref){
+          if(String(pref||'').trim()==='skip'){ saRender(); return; }
+          if(saSel.indexOf('flar2.devcheck')<0) saSel.push('flar2.devcheck');
+          saRender();
+        });
+      } else {
+        saRender();
+      }
+    });
+  })
+  ;
+}
+
+function saSave(){
+  var list=saSel.join(';');
+  /* 只勾了 DevCheck 时提醒：那是验证工具，不是要伪装的目标。 */
+  if(saSel.length===1 && saSel[0]==='flar2.devcheck'){
+    if(!ask('只勾选了 DevCheck（验证工具），其他 App 都不会被伪装。\n\n确定要这样保存吗？')) return;
+  }
+  var box=document.getElementById('saOut');
+  if(box) box.textContent='保存中…';
+  exec("sh "+MOD+"/core.sh setapps '"+list+"'", function(o){
+    scopeRefresh();
+    if(box) box.textContent=(o||'已保存')+'\n\n重启 HAL 后生效。';
+    toast('已保存');
+  });
+}
+function saAll(){
+  saSel=saAllList.map(function(x){return x.pkg;});
+  saRender();
+}
+function saNone(){
+  saSel=[];
+  saRender();
+}
+
+function fbCopy(){
+  if(!fbText){ toast('还没有内容'); return; }
+  function done(){ toast('已复制，粘贴发送即可',3000); }
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(fbText).then(done,function(){ fbCopyFallback(fbText,done); });
+  } else fbCopyFallback(fbText,done);
+}
+function fbCopyFallback(t,cb){
+  var ta=document.createElement('textarea');
+  ta.value=t; ta.style.position='fixed'; ta.style.top='-1000px'; ta.style.opacity='0';
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  var ok=false;
+  try{ ok=document.execCommand('copy'); }catch(e){ ok=false; }
+  document.body.removeChild(ta);
+  if(ok) cb(); else toast('复制失败，请长按文字手动选择',4000);
+}
+
+
+
+/* ---------- 版本号：从 module.prop 实时读 ----------
+ * 以前 verTag 与页脚是写死的字符串，改了 module.prop 忘记同步这里，
+ * 就会出现「管理器列表显示 v1.2、模块界面显示 v1.1」这种自相矛盾。
+ * 现在统一从 module.prop 取；桥接不可用时保留打包时同步的兜底值。
+ * 注意 exec 的回调只有一个参数（输出字符串），不是 (err, out)。
+ */
+function syncVer(){
+  if(!BR) return;
+  exec("sed -n 's/^version=//p' " + MOD + "/module.prop | head -1", function(s){
+    var v = String(s == null ? '' : s).trim().split('\n')[0];
+    if(!/^v?[0-9]/.test(v)) return;
+    var a = document.getElementById('verTag');
+    var b = document.getElementById('footVer');
+    if(a) a.textContent = v;
+    if(b) b.textContent = v;
+  });
+}
+
+/* ---------- 启动 ---------- */
+syncVer();
+try{ refreshHome(); }catch(e){ console&&console.log&&console.log('refreshHome',e); }
+try{ scopeRefresh(); }catch(e){ console&&console.log&&console.log('scopeRefresh',e); }
+try{ checkUpdate(); }catch(e){ console&&console.log&&console.log('checkUpdate',e); }
+setInterval(function(){
+  if(document.hidden) return;                       /* 后台不轮询 */
+  if(document.getElementById('p-home').classList.contains('on')) refreshHome();
+}, 10000);
+function chk(){
+  var b=document.getElementById("chkOut");
+  if(b){b.style.display="block";b.textContent="检查中…";}
+  exec("sh -c 'echo -n B64BEGIN; sh "+MOD+"/tools/selfcheck.sh 2>&1 | base64 -w0; echo -n B64END'",function(o){
+    var m=/B64BEGIN([A-Za-z0-9+\/=]*)B64END/.exec(o||"");
+    var t=m?m[1]:(o||"").replace(/[^A-Za-z0-9+\/=]/g,"");
+    var txt="";
+    try{
+      if(!t) throw new Error("empty");
+      var bin=atob(t),arr=new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+      txt=new TextDecoder("utf-8").decode(arr);
+    }catch(e){txt="[解码失败 raw_len="+t.length+"]\n"+(o||"(回调为空)");}
+    if(b)b.textContent=txt||"[空输出 raw_len="+t.length+"]";
+  });
+}
+</script>
+</body>
+</html>
